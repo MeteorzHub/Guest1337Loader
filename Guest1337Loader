@@ -1,0 +1,156 @@
+-- LocalScript (place in StarterPlayerScripts or StarterGui)
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+
+-- ------- CONFIG -------
+local ANIMS = {
+	FakePunch = "rbxassetid://87259391926321",
+	FakeBlock = "rbxassetid://72722244508749"
+}
+local BUTTON_SIZE = UDim2.new(0, 96, 0, 96)
+-- ----------------------
+
+-- Function to create buttons
+local function createButton(name, color, posY)
+	local btn = Instance.new("TextButton")
+	btn.Name = name
+	btn.Size = BUTTON_SIZE
+	btn.Position = UDim2.new(0.5, -BUTTON_SIZE.X.Offset / 2, posY, -BUTTON_SIZE.Y.Offset / 2)
+	btn.AnchorPoint = Vector2.new(0.5, 0.5)
+	btn.BackgroundColor3 = color
+	btn.BorderSizePixel = 0
+	btn.Font = Enum.Font.GothamBold
+	btn.Text = name
+	btn.TextColor3 = Color3.fromRGB(30, 30, 30)
+	btn.TextScaled = true
+	btn.AutoButtonColor = true
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = btn
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 1
+	stroke.Transparency = 0.6
+	stroke.Parent = btn
+
+	return btn
+end
+
+-- Create ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "FakeMovesGui"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- Create buttons 🥊🛡️
+local punchBtn = createButton("FakePunch", Color3.fromRGB(170, 170, 170), 0.85)
+punchBtn.Parent = screenGui
+
+local blockBtn = createButton("FakeBlock", Color3.fromRGB(120, 120, 120), 0.70)
+blockBtn.Parent = screenGui
+
+-- Utility functions
+local function getHumanoid()
+	local character = player.Character
+	if not character then return nil end
+	return character:FindFirstChildOfClass("Humanoid")
+end
+
+local function playAnimationOnce(animId, button)
+	local humanoid = getHumanoid()
+	if not humanoid then
+		warn("No humanoid found for player; cannot play animation.")
+		return
+	end
+
+	-- click animation
+	local shrink = TweenService:Create(button, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = UDim2.new(0, 84, 0, 84) })
+	local restore = TweenService:Create(button, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = BUTTON_SIZE })
+	shrink:Play()
+	shrink.Completed:Wait()
+	restore:Play()
+
+	if not humanoid:FindFirstChildOfClass("Animator") then
+		Instance.new("Animator", humanoid)
+	end
+
+	local animation = Instance.new("Animation")
+	animation.AnimationId = animId
+	local track = humanoid:LoadAnimation(animation)
+	track.Looped = false
+	track:Play()
+
+	track.Stopped:Connect(function()
+		animation:Destroy()
+	end)
+end
+
+-- Connect button presses
+punchBtn.Activated:Connect(function()
+	playAnimationOnce(ANIMS.FakePunch, punchBtn)
+end)
+
+blockBtn.Activated:Connect(function()
+	playAnimationOnce(ANIMS.FakeBlock, blockBtn)
+end)
+
+-- Fade in both buttons
+for _, b in pairs({ punchBtn, blockBtn }) do
+	b.BackgroundTransparency = 1
+	b.TextTransparency = 1
+	TweenService:Create(b, TweenInfo.new(0.25), { BackgroundTransparency = 0, TextTransparency = 0 }):Play()
+end
+
+-- 🟢 Make both buttons draggable (works on PC + Mobile)
+local function makeDraggable(button)
+	local dragging = false
+	local dragInput, dragStart, startPos
+
+	local function updateDrag(input)
+		local delta = input.Position - dragStart
+		button.Position = UDim2.new(
+			startPos.X.Scale,
+			startPos.X.Offset + delta.X,
+			startPos.Y.Scale,
+			startPos.Y.Offset + delta.Y
+		)
+	end
+
+	button.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = button.Position
+
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	button.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement
+			or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			updateDrag(input)
+		end
+	end)
+end
+
+-- Apply draggable behavior to both
+makeDraggable(punchBtn)
+makeDraggable(blockBtn)
